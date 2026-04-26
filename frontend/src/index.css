@@ -1,0 +1,72 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+@import url('https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html, body, #root {
+    height: 100%;
+    margin: 0;
+  }
+  body {
+    font-family: 'Inter', system-ui, sans-serif;
+    background-color: #FAFAFA;
+    color: #18181B;
+    -webkit-font-smoothing: antialiased;
+  }
+  .num {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@layer components {
+  .card {
+    @apply bg-white border border-ink-200 rounded-lg shadow-soft;
+  }
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 bg-navy-700 text-white px-4 py-2 rounded-md font-medium text-sm hover:bg-navy-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 bg-white text-ink-700 border border-ink-200 px-4 py-2 rounded-md font-medium text-sm hover:bg-ink-50 transition-colors;
+  }
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 text-ink-600 px-3 py-2 rounded-md font-medium text-sm hover:bg-ink-100 transition-colors;
+  }
+  .input {
+    @apply w-full bg-white border border-ink-200 rounded-md px-3 py-2 text-sm text-ink-900 placeholder:text-ink-400 focus:outline-none focus:border-navy-500 focus:ring-2 focus:ring-navy-500/20 transition-colors;
+  }
+  .label {
+    @apply text-xs font-medium text-ink-600 uppercase tracking-wide;
+  }
+  .badge {
+    @apply inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs font-medium;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-ink-100 text-ink-700;
+  }
+  .panel-title {
+    @apply text-sm font-semibold text-ink-900 flex items-center gap-2;
+  }
+  .stat-value {
+    @apply text-2xl font-semibold text-ink-900 num;
+  }
+  .stat-label {
+    @apply text-xs text-ink-500 uppercase tracking-wide font-medium;
+  }
+}
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #D4D4D8; border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: #A1A1AA; }
+
+.maplibregl-ctrl-attrib { font-size: 10px !important; }
+.maplibregl-canvas:focus { outline: none; }
+
+.risk-LOW { color: #047857; background: #D1FAE5; }
+.risk-MODERATE { color: #B45309; background: #FEF3C7; }
+.risk-HIGH { color: #B91C1C; background: #FEE2E2; }
+.risk-EXTREME { color: #FFFFFF; background: #991B1B; }

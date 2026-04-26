@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm --version)",
+      "Bash(npm create *)",
+      "Bash(mkdir -p \"C:/Users/91960/OneDrive/Desktop/NetguardEDI_CN/argus\")",
+      "Bash(mkdir -p defender/security defender/alerts attacker/attacks attacker/attack_workspace ai/models storage shared ui/css ui/js ui/assets logs tests/unit tests/integration)"
+    ]
+  }
+}
