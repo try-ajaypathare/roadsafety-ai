@@ -241,44 +241,40 @@ function AISafetyBrief({ sourceCity, targetCity, stats, classification }) {
           <Sparkles className="w-3.5 h-3.5 text-violet-700" />
           <span className="text-[10px] uppercase tracking-wide font-semibold text-violet-900">AI Co-pilot</span>
         </div>
-        {!brief && !loading && (
+        {brief && !loading && (
           <button
             onClick={generate}
-            className="text-[10px] font-semibold text-violet-700 hover:text-violet-900 bg-violet-100 hover:bg-violet-200 px-2 py-0.5 rounded-full transition-colors flex items-center gap-1"
-          >
-            <Sparkles className="w-2.5 h-2.5" />
-            Generate brief
-          </button>
-        )}
-        {loading && <span className="text-[10px] text-violet-500 animate-pulse">thinking…</span>}
-        {brief && (
-          <button
-            onClick={generate}
-            disabled={loading}
             className="text-[10px] text-violet-600 hover:text-violet-900"
             title="Re-generate"
           >
-            ↻
+            ↻ Regenerate
           </button>
         )}
+        {loading && <span className="text-[10px] text-violet-500 animate-pulse">thinking…</span>}
       </div>
-      <div className="p-3 text-xs text-ink-700 leading-relaxed">
-        {brief ? (
+
+      {brief ? (
+        <div className="p-3 text-xs text-ink-700 leading-relaxed">
           <p>{brief}</p>
-        ) : (
-          <div>
-            <p className="text-ink-600 leading-relaxed">
-              You're driving a route with {stats.hospitalsNearby} hospitals and {stats.policeStationsNearby} police units along the way. With safe driving habits, your individual trip risk is far lower than the route's overall annual averages.
-            </p>
-            {!loading && (
-              <p className="text-[10px] text-violet-700 italic mt-1.5">
-                Tap "Generate brief" for a personalized AI safety summary tailored to your conditions.
-              </p>
-            )}
-          </div>
-        )}
-        {error && <p className="text-[10px] text-amber-700 mt-1.5">{error}</p>}
-      </div>
+          {error && <p className="text-[10px] text-amber-700 mt-1.5">{error}</p>}
+        </div>
+      ) : (
+        <div className="p-3">
+          <button
+            onClick={generate}
+            disabled={loading}
+            className="w-full bg-violet-700 hover:bg-violet-800 disabled:opacity-50 text-white text-xs font-semibold py-2.5 rounded-md flex items-center justify-center gap-2 transition-colors"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            {loading ? 'Generating personalized brief…' : 'Generate AI Safety Brief'}
+          </button>
+          <p className="text-[10px] text-ink-500 italic mt-1.5 text-center">
+            Tap to fetch a tailored summary from Mistral AI (uses one API call)
+          </p>
+          {error && <p className="text-[10px] text-amber-700 mt-1.5 text-center">{error}</p>}
+        </div>
+      )}
+
       <div className="border-t border-violet-100 px-3 py-2">
         <div className="flex items-center gap-1.5 mb-1.5">
           <Lightbulb className="w-3 h-3 text-amber-600" />

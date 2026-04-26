@@ -167,26 +167,51 @@ export const POLICE_STATIONS = generatePoliceStations();
 export const FUEL_STATIONS = generateFuelStations();
 export const TOLL_PLAZAS = generateTollPlazas();
 
-// Helpers — find POIs near a route (within ~30km of any city on route)
-function distToRoute(coord, route) {
-  const cities = route.path.map(id => getCityById(id));
+// Helpers — find POIs near a route by computing perpendicular distance from POI
+// to each route segment (city A → city B), taking the minimum.
+// This filters out POIs that are far from the actual path (only city-near doesn't help —
+// e.g., a hospital in a city that's just an endpoint name shouldn't show if it's 50km off-axis).
+
+// Point-to-segment distance in km. coord/seg endpoints are [lng, lat].
+function pointSegmentDistKm(p, a, b) {
+  // Convert to local equirectangular projection (good enough for short segments).
+  const toRad = (deg) => deg * Math.PI / 180;
+  const meanLat = (a[1] + b[1]) / 2;
+  const cosLat = Math.cos(toRad(meanLat));
+  const ax = a[0] * cosLat, ay = a[1];
+  const bx = b[0] * cosLat, by = b[1];
+  const px = p[0] * cosLat, py = p[1];
+
+  const dx = bx - ax, dy = by - ay;
+  const len2 = dx * dx + dy * dy;
+  let t = len2 === 0 ? 0 : ((px - ax) * dx + (py - ay) * dy) / len2;
+  t = Math.max(0, Math.min(1, t));
+  const cx = ax + t * dx, cy = ay + t * dy;
+  // Convert degrees back to km (1° ≈ 111 km)
+  return Math.sqrt((px - cx) ** 2 + (py - cy) ** 2) * 111;
+}
+
+function distToRoutePolyline(coord, route) {
+  if (!route?.path || route.path.length < 2) return Infinity;
   let minDist = Infinity;
-  for (const c of cities) {
-    const d = Math.sqrt((coord[0] - c.coords[0]) ** 2 + (coord[1] - c.coords[1]) ** 2) * 111;
+  for (let i = 0; i < route.path.length - 1; i++) {
+    const a = getCityById(route.path[i])?.coords;
+    const b = getCityById(route.path[i + 1])?.coords;
+    if (!a || !b) continue;
+    const d = pointSegmentDistKm(coord, a, b);
     if (d < minDist) minDist = d;
   }
   return minDist;
 }
 
-export function getHospitalsOnRoute(route, maxDistKm = 30) {
+// Filter POIs strictly to those near the route polyline (default 12 km buffer).
+export function getHospitalsOnRoute(route, maxDistKm = 12) {
   if (!route?.path) return [];
-  const cityIds = new Set(route.path);
-  return HOSPITALS.filter(h => cityIds.has(h.city_id) || distToRoute(h.coords, route) < maxDistKm);
+  return HOSPITALS.filter(h => distToRoutePolyline(h.coords, route) <= maxDistKm);
 }
-export function getPoliceOnRoute(route, maxDistKm = 30) {
+export function getPoliceOnRoute(route, maxDistKm = 12) {
   if (!route?.path) return [];
-  const cityIds = new Set(route.path);
-  return POLICE_STATIONS.filter(p => cityIds.has(p.city_id) || distToRoute(p.coords, route) < maxDistKm);
+  return POLICE_STATIONS.filter(p => distToRoutePolyline(p.coords, route) <= maxDistKm);
 }
 export function getFuelStationsOnRoute(route) {
   if (!route?.edges) return [];

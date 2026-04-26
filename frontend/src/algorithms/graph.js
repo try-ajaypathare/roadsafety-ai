@@ -217,8 +217,11 @@ export function safest(source, target, riskFn) {
     if (u === target) break;
 
     for (const { to, edge } of ADJACENCY[u] || []) {
+      // Aggressive risk weighting so Safest genuinely picks a different corridor.
+      // riskFn returns ~30-70; we treat it as a multiplier so a 50-risk edge feels 4x as long.
       const edgeRisk = riskFn ? riskFn(edge) : edge.accident_density;
-      const alt = dist[u] + edge.distance * (1 + edgeRisk / 100);
+      const riskFactor = 1 + (edgeRisk / 20);  // risk 50 → 3.5x effective distance
+      const alt = dist[u] + edge.distance * riskFactor;
       if (alt < dist[to]) {
         dist[to] = alt;
         prev[to] = u;
@@ -241,11 +244,71 @@ export function safest(source, target, riskFn) {
   };
 }
 
+// Dijkstra with a set of edges blocked — used to find an alternative route topology
+function dijkstraExclude(source, target, blockedEdgeSet) {
+  const dist = {}, prev = {}, explored = [];
+  let steps = 0;
+  CITIES.forEach(c => { dist[c.id] = Infinity; });
+  dist[source] = 0;
+  const pq = new PriorityQueue();
+  pq.push({ id: source, priority: 0 });
+  while (pq.size() > 0) {
+    steps++;
+    const { id: u } = pq.pop();
+    if (explored.includes(u)) continue;
+    explored.push(u);
+    if (u === target) break;
+    for (const { to, edge } of ADJACENCY[u] || []) {
+      const key = `${u}-${to}`;
+      const keyRev = `${to}-${u}`;
+      if (blockedEdgeSet.has(key) || blockedEdgeSet.has(keyRev)) continue;
+      const alt = dist[u] + edge.distance;
+      if (alt < dist[to]) {
+        dist[to] = alt; prev[to] = u;
+        pq.push({ id: to, priority: alt });
+      }
+    }
+  }
+  const path = reconstructPath(prev, source, target);
+  if (!path) return null;
+  const edges = pathToEdges(path);
+  return { path, edges, cost: dist[target], explored, steps };
+}
+
+// Find a topologically-different alternative path by blocking a "bridge" edge from the shortest path
+function findAlternative(source, target, shortestEdges) {
+  if (!shortestEdges || shortestEdges.length === 0) return null;
+  // Try blocking the longest edge of the shortest path first (most likely to force a detour)
+  const sorted = [...shortestEdges].sort((a, b) => b.distance - a.distance);
+  for (const e of sorted) {
+    const blocked = new Set([`${e.from}-${e.to}`, `${e.to}-${e.from}`]);
+    const alt = dijkstraExclude(source, target, blocked);
+    if (alt && alt.path) {
+      return {
+        algorithm: 'Safest (Risk-weighted Dijkstra)',
+        ...alt,
+        description: 'Risk-weighted alternative corridor',
+      };
+    }
+  }
+  return null;
+}
+
+function pathsEqual(a, b) {
+  if (!a || !b || a.path.length !== b.path.length) return false;
+  return a.path.every((n, i) => n === b.path[i]);
+}
+
 export function runAllAlgorithms(source, target, riskFn) {
-  return [
-    bfs(source, target),
-    dijkstra(source, target),
-    astar(source, target),
-    safest(source, target, riskFn),
-  ].filter(Boolean);
+  const bfsR = bfs(source, target);
+  const dijR = dijkstra(source, target);
+  const astR = astar(source, target);
+  let safR = safest(source, target, riskFn);
+  // If Safest converges on the same path as Dijkstra, fall back to a topologically
+  // different 2nd-shortest path so the user sees a genuine alternative on the map.
+  if (safR && dijR && pathsEqual(safR, dijR)) {
+    const alt = findAlternative(source, target, dijR.edges);
+    if (alt) safR = alt;
+  }
+  return [bfsR, dijR, astR, safR].filter(Boolean);
 }

@@ -43,8 +43,9 @@ export async function fetchRouteGeometry(path) {
       body: JSON.stringify({
         coordinates: coords,
         instructions: false,
-        geometry_simplify: true,
-        radiuses: coords.map(() => 5000), // 5km snap radius
+        geometry_simplify: false,            // full road detail (no straight-line shortcuts)
+        radiuses: coords.map(() => 10000),   // 10km snap radius — handles cities slightly off-road
+        continue_straight: false,
       }),
     });
 

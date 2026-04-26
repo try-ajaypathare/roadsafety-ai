@@ -3,7 +3,7 @@ import maplibregl from 'maplibre-gl';
 import { useStore } from '../store/useStore.js';
 import { CITIES, getCityById } from '../data/cities.js';
 import { HOTSPOTS, getHotspotsOnRoute } from '../data/hotspots.js';
-import { HOSPITALS, POLICE_STATIONS } from '../data/poi.js';
+// POIs are now route-filtered via routeStats; no global lists needed here
 import { Loader2, Eye, EyeOff, Layers, X, Plus, Minus, Locate, Hospital, Siren } from 'lucide-react';
 import { selectBestProvider } from '../services/tiles.js';
 import MobileRouteStrip from './MobileRouteStrip.jsx';
@@ -150,51 +150,79 @@ export default function MapView() {
       map.on('mouseenter', 'hotspots-points', () => map.getCanvas().style.cursor = 'pointer');
       map.on('mouseleave', 'hotspots-points', () => map.getCanvas().style.cursor = '');
 
-      // Hospitals layer
-      map.addSource('hospitals', {
-        type: 'geojson',
-        data: {
-          type: 'FeatureCollection',
-          features: HOSPITALS.map(h => ({
-            type: 'Feature',
-            properties: { ...h, specialties: h.specialties.join(', ') },
-            geometry: { type: 'Point', coordinates: h.coords },
-          })),
-        },
+      // Hospitals — populated dynamically with route-filtered POIs
+      map.addSource('hospitals', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+
+      // Load custom icon SVGs (Lucide-style hospital + police badges)
+      const hospitalSvg = `<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'>
+        <circle cx='32' cy='32' r='28' fill='%23ffffff' stroke='%23047857' stroke-width='3'/>
+        <rect x='28' y='18' width='8' height='28' rx='1.5' fill='%2310B981'/>
+        <rect x='18' y='28' width='28' height='8' rx='1.5' fill='%2310B981'/>
+      </svg>`;
+      const policeSvg = `<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'>
+        <circle cx='32' cy='32' r='28' fill='%23ffffff' stroke='%231E3A8A' stroke-width='3'/>
+        <path d='M32 16 L42 22 L42 34 C42 42 32 48 32 48 C32 48 22 42 22 34 L22 22 Z' fill='%231E3A8A'/>
+        <path d='M32 24 L34 30 L40 30 L35 33.5 L37 39.5 L32 36 L27 39.5 L29 33.5 L24 30 L30 30 Z' fill='%23ffffff'/>
+      </svg>`;
+
+      const loadSvgImage = (svg, name) => {
+        return new Promise((resolve) => {
+          const img = new Image(64, 64);
+          img.onload = () => {
+            if (!map.hasImage(name)) map.addImage(name, img, { pixelRatio: 2 });
+            resolve();
+          };
+          img.onerror = () => resolve();
+          img.src = 'data:image/svg+xml;utf8,' + svg.trim();
+        });
+      };
+      Promise.all([
+        loadSvgImage(hospitalSvg, 'hospital-icon'),
+        loadSvgImage(policeSvg, 'police-icon'),
+      ]).then(() => {
+        // Halo behind hospital icon
+        if (!map.getLayer('hospitals-halo')) {
+          map.addLayer({
+            id: 'hospitals-halo', type: 'circle', source: 'hospitals',
+            layout: { visibility: 'none' },
+            paint: {
+              'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, 12, 8, 22],
+              'circle-color': '#10B981', 'circle-opacity': 0.22, 'circle-stroke-width': 0,
+            },
+          });
+          map.addLayer({
+            id: 'hospitals-icon', type: 'symbol', source: 'hospitals',
+            layout: {
+              visibility: 'none',
+              'icon-image': 'hospital-icon',
+              'icon-size': ['interpolate', ['linear'], ['zoom'], 4, 0.32, 8, 0.55],
+              'icon-allow-overlap': true,
+              'icon-anchor': 'center',
+            },
+          });
+        }
+        if (!map.getLayer('police-halo')) {
+          map.addLayer({
+            id: 'police-halo', type: 'circle', source: 'police',
+            layout: { visibility: 'none' },
+            paint: {
+              'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, 11, 8, 20],
+              'circle-color': '#1E3A8A', 'circle-opacity': 0.22, 'circle-stroke-width': 0,
+            },
+          });
+          map.addLayer({
+            id: 'police-icon', type: 'symbol', source: 'police',
+            layout: {
+              visibility: 'none',
+              'icon-image': 'police-icon',
+              'icon-size': ['interpolate', ['linear'], ['zoom'], 4, 0.30, 8, 0.50],
+              'icon-allow-overlap': true,
+              'icon-anchor': 'center',
+            },
+          });
+        }
       });
-      // Hospital halo (soft outer glow) — visible at all zooms when toggled on
-      map.addLayer({
-        id: 'hospitals-halo', type: 'circle', source: 'hospitals', minzoom: 3,
-        layout: { visibility: 'none' },
-        paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 3, 8, 6, 14, 10, 22],
-          'circle-color': '#10B981',
-          'circle-opacity': 0.18,
-          'circle-stroke-width': 0,
-        },
-      });
-      map.addLayer({
-        id: 'hospitals-layer', type: 'circle', source: 'hospitals', minzoom: 3,
-        layout: { visibility: 'none' },
-        paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 3, 5, 6, 8, 10, 12],
-          'circle-color': '#10B981',
-          'circle-stroke-width': 2.5,
-          'circle-stroke-color': '#FFFFFF',
-        },
-      });
-      // White cross symbol on top (universal hospital glyph)
-      map.addLayer({
-        id: 'hospitals-cross', type: 'symbol', source: 'hospitals', minzoom: 5,
-        layout: {
-          visibility: 'none',
-          'text-field': '+',
-          'text-size': ['interpolate', ['linear'], ['zoom'], 5, 12, 10, 18],
-          'text-font': ['Open Sans Bold', 'Arial Unicode MS Bold'],
-        },
-        paint: { 'text-color': '#FFFFFF' },
-      });
-      map.on('click', 'hospitals-layer', (e) => {
+      map.on('click', 'hospitals-icon', (e) => {
         const f = e.features[0];
         const p = f.properties;
         new maplibregl.Popup({ closeButton: true, offset: 12, maxWidth: '280px' })
@@ -215,54 +243,12 @@ export default function MapView() {
             </div>`)
           .addTo(map);
       });
-      map.on('mouseenter', 'hospitals-layer', () => map.getCanvas().style.cursor = 'pointer');
-      map.on('mouseleave', 'hospitals-layer', () => map.getCanvas().style.cursor = '');
+      map.on('mouseenter', 'hospitals-icon', () => map.getCanvas().style.cursor = 'pointer');
+      map.on('mouseleave', 'hospitals-icon', () => map.getCanvas().style.cursor = '');
 
-      // Police layer
-      map.addSource('police', {
-        type: 'geojson',
-        data: {
-          type: 'FeatureCollection',
-          features: POLICE_STATIONS.map(p => ({
-            type: 'Feature',
-            properties: p,
-            geometry: { type: 'Point', coordinates: p.coords },
-          })),
-        },
-      });
-      // Police halo
-      map.addLayer({
-        id: 'police-halo', type: 'circle', source: 'police', minzoom: 3,
-        layout: { visibility: 'none' },
-        paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 3, 7, 6, 12, 10, 20],
-          'circle-color': '#1E3A8A',
-          'circle-opacity': 0.18,
-          'circle-stroke-width': 0,
-        },
-      });
-      map.addLayer({
-        id: 'police-layer', type: 'circle', source: 'police', minzoom: 3,
-        layout: { visibility: 'none' },
-        paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 3, 4.5, 6, 7.5, 10, 11],
-          'circle-color': '#1E3A8A',
-          'circle-stroke-width': 2.5,
-          'circle-stroke-color': '#FFFFFF',
-        },
-      });
-      // White star/shield glyph
-      map.addLayer({
-        id: 'police-star', type: 'symbol', source: 'police', minzoom: 5,
-        layout: {
-          visibility: 'none',
-          'text-field': '★',
-          'text-size': ['interpolate', ['linear'], ['zoom'], 5, 10, 10, 15],
-          'text-font': ['Open Sans Bold', 'Arial Unicode MS Bold'],
-        },
-        paint: { 'text-color': '#FFFFFF' },
-      });
-      map.on('click', 'police-layer', (e) => {
+      // Police — populated dynamically with route-filtered POIs
+      map.addSource('police', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+      map.on('click', 'police-icon', (e) => {
         const f = e.features[0];
         const p = f.properties;
         new maplibregl.Popup({ closeButton: true, offset: 12, maxWidth: '260px' })
@@ -279,8 +265,8 @@ export default function MapView() {
             </div>`)
           .addTo(map);
       });
-      map.on('mouseenter', 'police-layer', () => map.getCanvas().style.cursor = 'pointer');
-      map.on('mouseleave', 'police-layer', () => map.getCanvas().style.cursor = '');
+      map.on('mouseenter', 'police-icon', () => map.getCanvas().style.cursor = 'pointer');
+      map.on('mouseleave', 'police-icon', () => map.getCanvas().style.cursor = '');
 
       // Route layers
       map.addSource('routes-other', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
@@ -487,6 +473,30 @@ export default function MapView() {
       })),
     });
 
+    // Update hospital + police sources to ONLY show route-filtered POIs (not all India)
+    const routeHospitals = selectedStats?.hospitals || [];
+    const routePolice = selectedStats?.police || [];
+    if (map.getSource('hospitals')) {
+      map.getSource('hospitals').setData({
+        type: 'FeatureCollection',
+        features: routeHospitals.map(h => ({
+          type: 'Feature',
+          properties: { ...h, specialties: (h.specialties || []).join(', ') },
+          geometry: { type: 'Point', coordinates: h.coords },
+        })),
+      });
+    }
+    if (map.getSource('police')) {
+      map.getSource('police').setData({
+        type: 'FeatureCollection',
+        features: routePolice.map(p => ({
+          type: 'Feature',
+          properties: p,
+          geometry: { type: 'Point', coordinates: p.coords },
+        })),
+      });
+    }
+
     const sourceCity = getCityById(source);
     const targetCity = getCityById(target);
     map.getSource('endpoints').setData({
@@ -531,21 +541,36 @@ export default function MapView() {
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !map.getLayer('hospitals-layer')) return;
-    const v = showHospitals ? 'visible' : 'none';
-    map.setLayoutProperty('hospitals-halo', 'visibility', v);
-    map.setLayoutProperty('hospitals-layer', 'visibility', v);
-    map.setLayoutProperty('hospitals-cross', 'visibility', v);
-  }, [showHospitals]);
+    if (!map) return;
+    const apply = () => {
+      if (!map.getLayer('hospitals-icon')) return false;
+      const v = showHospitals ? 'visible' : 'none';
+      map.setLayoutProperty('hospitals-halo', 'visibility', v);
+      map.setLayoutProperty('hospitals-icon', 'visibility', v);
+      return true;
+    };
+    if (!apply()) {
+      // Layers added asynchronously after icon load — retry briefly
+      const interval = setInterval(() => { if (apply()) clearInterval(interval); }, 200);
+      return () => clearInterval(interval);
+    }
+  }, [showHospitals, mapReady]);
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !map.getLayer('police-layer')) return;
-    const v = showPolice ? 'visible' : 'none';
-    map.setLayoutProperty('police-halo', 'visibility', v);
-    map.setLayoutProperty('police-layer', 'visibility', v);
-    map.setLayoutProperty('police-star', 'visibility', v);
-  }, [showPolice]);
+    if (!map) return;
+    const apply = () => {
+      if (!map.getLayer('police-icon')) return false;
+      const v = showPolice ? 'visible' : 'none';
+      map.setLayoutProperty('police-halo', 'visibility', v);
+      map.setLayoutProperty('police-icon', 'visibility', v);
+      return true;
+    };
+    if (!apply()) {
+      const interval = setInterval(() => { if (apply()) clearInterval(interval); }, 200);
+      return () => clearInterval(interval);
+    }
+  }, [showPolice, mapReady]);
 
   return (
     <div className="absolute inset-0">
